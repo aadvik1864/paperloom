@@ -21,6 +21,7 @@ Provider settings, backups and authenticated production upload flows still requi
 
 ## Known limits
 
+- Through January 9, 2027, the dependency audit has an explicitly approved exception for [CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9). The upstream medium-severity Pillow advisory has no released fix. Its affected ImageMath operations are not used by Paperloom; avatar validation and re-encoding do not invoke ImageMath. CI fails after this deadline until the exception is reviewed or removed. Every other dependency advisory remains blocking, and the image scan still blocks all high/critical findings, including unfixed ones. A raw local dependency audit will continue reporting this known advisory.
 - Failed or offline logout clears local state and omits cookies on later application requests, but cannot erase an HttpOnly cookie or confirm server revocation. The app warns that the credential may remain valid until expiry.
 - Do not restore stale Redis session records: a pre-logout backup can revive an unexpired session. Follow the authorized restore procedure in `DEPLOYMENT.md`.
 - Database and object storage are not one transaction. Crashes or cleanup failures can leave private orphan objects that need reconciliation.

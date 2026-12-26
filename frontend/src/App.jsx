@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import ErrorBoundary from './components/Common/ErrorBoundary';
+import ServiceNotice from './components/Common/ServiceNotice';
 import Header from './components/Layout/Header';
 import Footer from './components/Layout/Footer';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -28,6 +29,7 @@ function App() {
           <ErrorBoundary>
             <div className="flex flex-col min-h-screen">
               <Header />
+              <ServiceNotice />
               <main id="main-content" className="flex-1" tabIndex={-1}>
                 <Suspense fallback={<LoadingPage />}>
                 <Routes>
