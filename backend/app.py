@@ -8,8 +8,8 @@ from flask_cors import CORS
 from flask_jwt_extended.exceptions import CSRFError
 from redis import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import inspect, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import text
+from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import safe_join
@@ -17,6 +17,7 @@ from extensions import db, jwt, limiter
 from config import Config
 from services.r2_storage import r2_storage
 from services.sessions import SessionStore, SessionStoreUnavailable, session_store
+from services.database_readiness import DatabaseReadiness
 
 
 def create_app(config_class=Config):
@@ -66,6 +67,12 @@ def create_app(config_class=Config):
     if hops:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops)
 
+    if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql+"):
+        engine_options = dict(app.config.get("SQLALCHEMY_ENGINE_OPTIONS") or {})
+        connect_args = dict(engine_options.get("connect_args") or {})
+        connect_args.setdefault("connect_timeout", 3)
+        engine_options["connect_args"] = connect_args
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = engine_options
     db.init_app(app)
     jwt.init_app(app)
     limiter.init_app(app)
@@ -88,20 +95,16 @@ def create_app(config_class=Config):
     import models  # noqa: F401
     from models.user import User
     from utils.security import auth_version
+    database_readiness = None
     with app.app_context():
         if app.config.get("ENVIRONMENT") != "production" or app.testing:
             db.create_all()
             from database.seed import seed_database
             seed_database()
         else:
-            try:
-                schema = inspect(db.engine)
-                for table in db.metadata.sorted_tables:
-                    if not schema.has_table(table.name) or not set(table.columns.keys()).issubset(
-                            {column["name"] for column in schema.get_columns(table.name)}):
-                        raise RuntimeError("Database schema is not ready. Apply the reviewed database migrations before starting.")
-            except SQLAlchemyError:
-                raise RuntimeError("Database is unreachable; verify database configuration and network access.") from None
+            database_readiness = DatabaseReadiness(db, app.logger)
+            database_readiness.available()
+    app.extensions["paperloom_database_readiness"] = database_readiness
 
     @app.before_request
     def protect_cookie_origin():
@@ -133,6 +136,17 @@ def create_app(config_class=Config):
                 valid = False
             if not valid:
                 abort(400, description=f"{key} must be a positive integer no greater than {maximum}.")
+
+    @app.before_request
+    def require_database_for_api():
+        if (database_readiness is not None and request.path.startswith("/api/") and
+                request.method != "OPTIONS" and request.url_rule is not None and
+                request.endpoint != "frontend" and not database_readiness.available()):
+            response = jsonify({"message": "Paperloom's data services are temporarily unavailable. Please try again shortly.",
+                                "code": "service_unavailable"})
+            response.status_code = 503
+            response.headers["Retry-After"] = str(database_readiness.retry_after)
+            return response
 
     @app.cli.command("seed")
     def seed_command():
@@ -173,14 +187,18 @@ def create_app(config_class=Config):
     @app.route("/health")
     @limiter.exempt
     def health_check():
+        if database_readiness is not None and not database_readiness.available():
+            return jsonify({"status": "unavailable", "service": "paperloom"}), 503
         try:
             db.session.execute(text("SELECT 1"))
             if app.config["RATELIMIT_STORAGE_URI"].startswith(("redis://", "rediss://")):
                 with Redis.from_url(app.config["RATELIMIT_STORAGE_URI"], socket_connect_timeout=3, socket_timeout=3) as redis_client:
                     if not redis_client.ping():
                         raise RuntimeError("Redis unavailable")
-        except Exception:
+        except Exception as error:
             db.session.rollback()
+            if database_readiness is not None and isinstance(error, SQLAlchemyError):
+                database_readiness.mark_unavailable()
             return jsonify({"status": "unavailable", "service": "paperloom"}), 503
         return jsonify({"status": "healthy", "service": "paperloom"})
 
@@ -262,6 +280,8 @@ def create_app(config_class=Config):
     @app.errorhandler(SQLAlchemyError)
     def database_error(error):
         db.session.rollback()
+        if database_readiness is not None and isinstance(error, (InterfaceError, OperationalError)):
+            database_readiness.mark_unavailable()
         app.logger.error("Database operation failed (%s).", type(error).__name__)
         return jsonify({"message": "The database is temporarily unavailable. Try again."}), 503
 

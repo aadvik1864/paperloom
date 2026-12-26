@@ -117,7 +117,7 @@ export default function Home() {
             <Icon name="book" />
             <h3>{errors.papers ? 'The library couldn’t load' : 'The next chapter starts with you'}</h3>
             <p>{errors.papers
-              ? 'Check your connection and try again to see the latest research.'
+              ? 'Research papers are temporarily unavailable. Please try again shortly.'
               : 'Published papers will appear here. Sign in with your author profile to share your first paper.'}
             </p>
             {errors.papers ? (
@@ -174,7 +174,7 @@ export default function Home() {
             <Icon name="pen" />
             <h3>{errors.blogs ? 'Community posts couldn’t load' : 'There’s more to a paper than its pages'}</h3>
             <p>{errors.blogs
-              ? 'Check your connection and try loading the posts again.'
+              ? 'Community posts are temporarily unavailable. Please try again shortly.'
               : 'Research notes, ideas, and conversations will appear here as our community shares them.'}
             </p>
             {errors.blogs && (

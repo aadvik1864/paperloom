@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { changeSession, csrfToken, sessionVersion, signedOut } from './session';
+import { setServiceUnavailable } from './availability';
 
 const baseURL = import.meta.env.VITE_API_URL || '/api';
 export const apiOrigin = new URL(baseURL, window.location.origin).origin;
@@ -25,8 +26,12 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    setServiceUnavailable(false);
+    return response;
+  },
   (error) => {
+    if (error.response?.status === 503) setServiceUnavailable(true);
     if (error.response?.status === 401 && !signedOut() &&
         error.config?.paperloomSessionVersion === sessionVersion() &&
         !error.config?.skipSessionExpiry &&

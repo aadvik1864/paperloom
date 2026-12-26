@@ -135,7 +135,7 @@ export default function Browse() {
             <div className="content-empty" role="alert">
               <Icon name="book" />
               <h2>The library couldn’t load</h2>
-              <p>Check your connection and try again. Your search and filters are saved.</p>
+              <p>The library is temporarily unavailable. Please try again shortly. Your search and filters are saved.</p>
               <button onClick={() => setAttempt((value) => value + 1)} className="button button--secondary">Try again</button>
             </div>
           ) : items.length ? (

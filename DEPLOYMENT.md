@@ -6,7 +6,7 @@ The sole public website is **https://paperloom.onrender.com**, with the API at `
 
 ## Database changes
 
-Production startup validates the database schema without creating tables or seeding profiles. Database changes are explicit, reviewed operations. Back up PostgreSQL and verify restore access before changing its schema.
+Production startup validates the database schema without creating tables or seeding profiles. If PostgreSQL is unreachable or its schema is incomplete, the bundled frontend remains available and data-dependent API requests return a generic 503 with a retry interval. Schema checks retry on incoming API or readiness requests after that interval, allowing data services to recover without a new deploy. Database changes remain explicit, reviewed operations. Back up PostgreSQL and verify restore access before changing its schema.
 
 - **New empty database:** run `python -m alembic -c backend/alembic.ini upgrade head` from the repository root. Inside the image, use `alembic -c /app/alembic.ini upgrade head`.
 - **Existing database from the previous release:** compare its tables, column types, foreign keys and unique constraints with `backend/migrations/versions/0001_initial_schema.py`. After confirming an exact match and taking a backup, run `alembic -c /app/alembic.ini stamp 0001`. Do not run the initial table-creation migration over populated tables.
@@ -17,7 +17,7 @@ The baseline downgrade deliberately refuses to drop user data. Restore a verifie
 
 ## Service and file security
 
-- `/health` is the readiness probe. It returns 503 if PostgreSQL or configured Redis is unavailable, without disclosing connection details. `/live` only checks that the process responds.
+- `/health` is the data-service readiness probe. It returns 503 if PostgreSQL, its required schema, or configured Redis is unavailable, without disclosing connection details. `/live` only checks that the process responds. Configure Render's HTTP health-check path as `/live` so a PostgreSQL outage does not remove the bundled frontend from routing. Continue monitoring `/health` separately; a working frontend does not mean sign-in or publication data is available.
 - Use TLS for hosted PostgreSQL (`sslmode=require`, or certificate verification where supported) and `rediss://` for hosted Redis. Restrict both services to authorized clients. Do not expose either service directly to the public internet.
 - Keep R2 private and disable public bucket access. Browser paper and avatar access is proxied through authorized API routes; bucket keys and storage credentials are not returned to clients.
 - Use distinct random `SECRET_KEY` and `JWT_SECRET_KEY` values of at least 32 characters, exact HTTPS CORS origins, and only the number of proxy hops actually supplied by the trusted hosting proxy.
