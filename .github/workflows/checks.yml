@@ -48,7 +48,10 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: python -m pip install -r backend/requirements-dev.txt
       - run: python -m pytest backend/tests -q
-      - run: python -m pip_audit -r backend/requirements.txt
+      - name: Audit backend dependencies with the approved expiring Pillow exception
+        run: |
+          python -c "from datetime import date; assert date.today() <= date(2027, 1, 9), 'The Pillow advisory exception expired; review SECURITY.md before releasing.'"
+          python -m pip_audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-latest
